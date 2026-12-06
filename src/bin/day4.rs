@@ -3,15 +3,17 @@ use std::fs;
 fn main() {
     let content = fs::read_to_string("input/4.txt").unwrap();
     let lines: Vec<&str> = content.lines().collect();
-    let mut result = 1;
-    for line in &lines[11..12] {
+    let mut result = 0;
+    for line in &lines {
         println!("line = {line}");
-        result *= find_smallest_instruction_count(line);
+        let smallest_instruction_count = find_smallest_instruction_count(line);
+        result += smallest_instruction_count;
+        println!("smallest instruction count : {smallest_instruction_count}");
     }
     println!("result = {result}");
 }
 
-fn find_smallest_instruction_count(line: &str) -> u16 {
+fn find_smallest_instruction_count(line: &str) -> usize {
     let alphabet = ['r', 'o', 'y', 'g', 'b', 'v'];
 
     let u8_alphabet: Vec<u8> = alphabet
@@ -35,14 +37,14 @@ fn find_smallest_instruction_count(line: &str) -> u16 {
         })
         .collect();
 
+    let mut smallest_instruction_count = line.len();
     par_for_each_fill(&u8_trimmed_line, &u8_alphabet, |i| {
-        println!(
-            "{:>16} | {}",
-            "-> f",
-            i.iter().map(|&c| c as char).collect::<String>()
-        )
+        let smallest_period = smallest_period(i);
+        if smallest_period < smallest_instruction_count {
+            smallest_instruction_count = smallest_period;
+        }
     });
-    1
+    smallest_instruction_count
 }
 
 fn is_one_instruction(line: &str) -> bool {
@@ -60,23 +62,6 @@ fn is_one_instruction(line: &str) -> bool {
     }
     return true;
 }
-
-// pub fn par_for_each_arrangement<F: Fn(&[u8]) + Sync>(alphabet: &[u8], n: usize, f: F) {
-//     let k = alphabet.len() as u64;
-//     let total = k
-//         .checked_pow(n as u32)
-//         .expect("trop d'arrangements pour un u64");
-//     (0..total).into_par_iter().for_each_init(
-//         || vec![0u8; n],
-//         |buf, mut i| {
-//             for slot in buf.iter_mut().rev() {
-//                 *slot = alphabet[(i % k) as usize];
-//                 i /= k;
-//             }
-//             f(buf)
-//         },
-//     );
-// }
 
 fn par_for_each_fill<F: FnMut(&[u8])>(template: &[u8], alphabet: &[u8], mut f: F) {
     let holes: Vec<usize> = template
@@ -99,14 +84,7 @@ fn par_for_each_fill<F: FnMut(&[u8])>(template: &[u8], alphabet: &[u8], mut f: F
     for &p in &holes {
         buf[p] = alphabet[0];
     }
-    println!(
-        "=== init : {} trous aux positions {:?} ===",
-        holes.len(),
-        holes
-    );
-    show_state("init", &buf, &holes, &idx, None);
     loop {
-        println!("application f");
         f(&buf);
         let mut j = holes.len();
         loop {
@@ -117,41 +95,22 @@ fn par_for_each_fill<F: FnMut(&[u8])>(template: &[u8], alphabet: &[u8], mut f: F
             idx[j] += 1;
             if idx[j] < alphabet.len() {
                 buf[holes[j]] = alphabet[idx[j]];
-                show_state(&format!("incr trou {j}"), &buf, &holes, &idx, Some(j));
                 break;
             } else {
                 idx[j] = 0;
                 buf[holes[j]] = alphabet[0];
-                show_state(&format!("retenue trou {j}"), &buf, &holes, &idx, Some(j));
             }
         }
     }
 }
 
-/// Affiche l'état courant : le buffer, une ligne de repères sous les trous
-/// (`^` = trou en cours de modification, `.` = autre trou) et les indices.
-fn show_state(label: &str, buf: &[u8], holes: &[usize], idx: &[usize], current: Option<usize>) {
-    let line: String = buf.iter().map(|&c| c as char).collect();
-    let marks: String = (0..buf.len())
-        .map(|p| match holes.iter().position(|&h| h == p) {
-            Some(k) if Some(k) == current => '^',
-            Some(_) => '.',
-            None => ' ',
-        })
-        .collect();
-    let idx_str = idx
-        .iter()
-        .enumerate()
-        .map(|(k, i)| {
-            if Some(k) == current {
-                format!("[{i}]")
-            } else {
-                i.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    println!("{label:>16} | {line}");
-    println!("{:>16} | {marks}", "");
-    println!("{:>16} | idx: {idx_str}", "");
+fn smallest_period(s: &[u8]) -> usize {
+    let k = (1..=s.len())
+        .find(|&k| is_repetition_of(s, k))
+        .unwrap_or(s.len());
+    k
+}
+
+fn is_repetition_of(b: &[u8], k: usize) -> bool {
+    b.len() % k == 0 && b.chunks(k).all(|c| c == &b[..k])
 }
