@@ -1,44 +1,70 @@
+use clap::{Parser, ValueEnum};
 use std::fs;
 
-fn main() {
-    let content = fs::read_to_string("input/4.txt").unwrap();
-    let lines: Vec<&str> = content.lines().collect();
-    let mut result = 0;
-    for line in &lines {
-        println!("line = {line}");
-        let smallest_instruction_count = find_smallest_instruction_count(line);
-        result += smallest_instruction_count;
-        println!("smallest instruction count : {smallest_instruction_count}");
-    }
-    println!("result = {result}");
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum Algo {
+    /// Énumère tous les remplissages des `?` et cherche la plus petite période
+    Brute,
+    /// Vérifie, pour chaque taille k, que chaque colonne a au plus une couleur connue
+    Group,
 }
 
-fn find_smallest_instruction_count(line: &str) -> usize {
-    let alphabet = ['r', 'o', 'y', 'g', 'b', 'v'];
+#[derive(Parser)]
+struct Args {
+    /// Algorithme à utiliser
+    #[arg(short, long, value_enum, default_value_t = Algo::Brute)]
+    algo: Algo,
+}
 
-    let u8_alphabet: Vec<u8> = alphabet
-        .iter()
-        .map(|&c| {
-            assert!(c.is_ascii(), "caractère non ASCII : {c:?}");
-            c as u8
+fn main() {
+    let args = Args::parse();
+    let content = fs::read_to_string("input/4.txt").unwrap();
+
+    let solve: fn(&[u8]) -> usize = match args.algo {
+        Algo::Brute => min_instructions,
+        Algo::Group => min_instructions_group_algorithm,
+    };
+
+    let barcodes: Vec<&str> = content.lines().collect();
+
+    let mut result = 0;
+    for barcode in &barcodes {
+        result += solve(barcode.as_bytes());
+    }
+    println!("result = {result}");
+
+    let single_barcode = barcodes.join("");
+    let single_barcode_result = solve(single_barcode.as_bytes());
+    println!("single barcode result = {single_barcode_result}");
+}
+
+fn min_instructions_group_algorithm(line: &[u8]) -> usize {
+    (1..=line.len())
+        .find(|&k| {
+            (0..k).all(|r| {
+                // exemple : on test k = 3
+                // on commence a r = 0, on itère sur line[0] puis line[3] puis line[6], en retirant les ?
+                let mut known = line[r..].iter().step_by(k).filter(|&&c| c != b'?');
+                // on extrait la première valeur de l'itérateur, qui est celle qu'on doit retrouver a chaque
+                // step pour que ca marche.
+                match known.next() {
+                    None => true,
+                    Some(&first) => known.all(|&c| c == first),
+                }
+            })
         })
-        .collect();
+        .unwrap_or(1)
+}
+
+fn min_instructions(line: &[u8]) -> usize {
+    let alphabet = b"royvgb";
 
     if is_one_instruction(line) {
         return 1;
     }
-    let trimmed_line = line.trim_end_matches("?");
-
-    let u8_trimmed_line: Vec<u8> = trimmed_line
-        .chars()
-        .map(|c| {
-            assert!(c.is_ascii(), "caractère non ASCII : {c:?}");
-            c as u8
-        })
-        .collect();
 
     let mut smallest_instruction_count = line.len();
-    par_for_each_fill(&u8_trimmed_line, &u8_alphabet, |i| {
+    par_for_each_fill(&line, alphabet, |i| {
         let smallest_period = smallest_period(i);
         if smallest_period < smallest_instruction_count {
             smallest_instruction_count = smallest_period;
@@ -47,13 +73,13 @@ fn find_smallest_instruction_count(line: &str) -> usize {
     smallest_instruction_count
 }
 
-fn is_one_instruction(line: &str) -> bool {
-    let mut first_char_found = '*';
-    for char in line.chars() {
-        if char == '?' {
+fn is_one_instruction(line: &[u8]) -> bool {
+    let mut first_char_found = b'*';
+    for &char in line {
+        if char == b'?' {
             continue;
         } else {
-            if first_char_found == '*' {
+            if first_char_found == b'*' {
                 first_char_found = char;
             } else if char != first_char_found {
                 return false;
@@ -105,12 +131,10 @@ fn par_for_each_fill<F: FnMut(&[u8])>(template: &[u8], alphabet: &[u8], mut f: F
 }
 
 fn smallest_period(s: &[u8]) -> usize {
-    let k = (1..=s.len())
-        .find(|&k| is_repetition_of(s, k))
-        .unwrap_or(s.len());
-    k
-}
-
-fn is_repetition_of(b: &[u8], k: usize) -> bool {
-    b.len() % k == 0 && b.chunks(k).all(|c| c == &b[..k])
+    for k in 1..s.len() {
+        if (k..s.len()).all(|i| s[i] == s[i - k]) {
+            return k;
+        }
+    }
+    return s.len();
 }
