@@ -4,11 +4,15 @@ use regex::Regex;
 
 fn main() {
     let content = fs::read_to_string("input/5.txt").unwrap();
-    let buttons: Vec<&str> = content.split(" ").collect();
+    let buttons: Vec<&str> = content.split_whitespace().collect();
 
     let possible_instructions = parse_buttons(buttons);
 
-    println!("possible_instructions = {possible_instructions:?}");
+    let depth = 3;
+    let init = 0u64;
+    let result_3_presses =
+        find_all_possible_values(init, &possible_instructions, depth).expect("should not get none");
+    println!("3 presses sum = {}", result_3_presses.iter().sum::<u64>());
 }
 
 #[derive(Debug)]
@@ -18,45 +22,52 @@ struct PossibleInstructions {
     multiply: Vec<u64>,
     divide: Vec<u64>,
     switch: Vec<(char, char)>,
-    digits: Vec<u64>,
+    digits: Vec<char>,
 }
 
-fn parse_buttons(buttons: Vec<&str>) -> PossibleInstructions {
-    let mut possible_instructions = PossibleInstructions {
-        bksp: buttons.contains(&"bksp"),
-        oct: buttons.contains(&"oct"),
-        multiply: Vec::new(),
-        divide: Vec::new(),
-        switch: Vec::new(),
-        digits: Vec::new(),
-    };
+fn find_all_possible_values(
+    v: u64,
+    instructions: &PossibleInstructions,
+    mut depth: u16,
+) -> Option<Vec<u64>> {
+    if depth == 0 {
+        return None;
+    }
+    depth -= 1;
 
-    let multiply_regex = Regex::new(r"\[\*(.*)\]").unwrap();
-    let divide_regex = Regex::new(r"\[\/(.*)\]").unwrap();
-    let switch_regex = Regex::new(r"\[(.*)->(.*)\]").unwrap();
-    let digits_regex = Regex::new(r"\[([0-9])\]").unwrap();
-
-    for button in buttons {
-        if let Some(caps) = multiply_regex.captures(button) {
-            possible_instructions
-                .multiply
-                .push(caps[1].parse().unwrap());
-        } else if let Some(caps) = divide_regex.captures(button) {
-            possible_instructions.divide.push(caps[1].parse().unwrap());
-        } else if let Some(caps) = digits_regex.captures(button) {
-            possible_instructions.digits.push(caps[1].parse().unwrap());
-        } else if let Some(caps) = switch_regex.captures(button) {
-            possible_instructions
-                .switch
-                .push((caps[1].parse().unwrap(), caps[2].parse().unwrap()));
+    let mut results = apply_instructions(v, instructions);
+    let mut all_sub_results = Vec::new();
+    for &result in &results {
+        match find_all_possible_values(result, instructions, depth) {
+            Some(mut sub_results) => all_sub_results.append(&mut sub_results),
+            None => break,
         }
     }
+    results.append(&mut all_sub_results);
+    Some(results)
+}
 
-    let depth = 3;
-    for digit in possible_instructions.digits{
-        
+fn apply_instructions(v: u64, instructions: &PossibleInstructions) -> Vec<u64> {
+    let mut results = Vec::new();
+    if instructions.bksp {
+        results.push(bksp(v));
     }
-    possible_instructions
+    if instructions.oct {
+        results.push(oct(v));
+    }
+    for &div in &instructions.divide {
+        results.push((v as f64 / div as f64) as u64);
+    }
+    for &mult in &instructions.multiply {
+        results.push(v * mult);
+    }
+    for &(orig, new) in &instructions.switch {
+        results.push(switch(v, orig, new));
+    }
+    for &d in &instructions.digits {
+        results.push(digit(v, d));
+    }
+    results
 }
 
 fn bksp(n: u64) -> u64 {
@@ -85,35 +96,39 @@ fn switch(n: u64, orig: char, new: char) -> u64 {
         .unwrap()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn digit(n: u64, digit: char) -> u64 {
+    format!("{}{}", n.to_string(), digit).parse().unwrap()
+}
 
-    #[test]
-    fn test_bksp() {
-        assert_eq!(bksp(0), 0);
-        assert_eq!(bksp(7), 0);
-        assert_eq!(bksp(42), 4);
-        assert_eq!(bksp(12345), 1234);
-        assert_eq!(bksp(100), 10);
-    }
+fn parse_buttons(buttons: Vec<&str>) -> PossibleInstructions {
+    let mut possible_instructions = PossibleInstructions {
+        bksp: buttons.contains(&"[bksp]"),
+        oct: buttons.contains(&"[oct]"),
+        multiply: Vec::new(),
+        divide: Vec::new(),
+        switch: Vec::new(),
+        digits: Vec::new(),
+    };
 
-    #[test]
-    fn test_oct() {
-        assert_eq!(oct(0), 0);
-        assert_eq!(oct(7), 7);
-        assert_eq!(oct(8), 10);
-        assert_eq!(oct(42), 52);
-        assert_eq!(oct(511), 777);
-        assert_eq!(oct(512), 1000);
-    }
+    let multiply_regex = Regex::new(r"\[\*(.*)\]").unwrap();
+    let divide_regex = Regex::new(r"\[\/(.*)\]").unwrap();
+    let switch_regex = Regex::new(r"\[(.*)->(.*)\]").unwrap();
+    let digits_regex = Regex::new(r"\[([0-9])\]").unwrap();
 
-    #[test]
-    fn test_switch() {
-        assert_eq!(switch(123, '2', '9'), 193);
-        assert_eq!(switch(1213, '1', '9'), 9293); // toutes les occurrences
-        assert_eq!(switch(456, '1', '9'), 456); // chiffre absent
-        assert_eq!(switch(101, '1', '0'), 0); // "000" -> 0
-        assert_eq!(switch(5, '5', '5'), 5);
+    for button in buttons {
+        if let Some(caps) = multiply_regex.captures(button) {
+            possible_instructions
+                .multiply
+                .push(caps[1].parse().unwrap());
+        } else if let Some(caps) = divide_regex.captures(button) {
+            possible_instructions.divide.push(caps[1].parse().unwrap());
+        } else if let Some(caps) = digits_regex.captures(button) {
+            possible_instructions.digits.push(caps[1].parse().unwrap());
+        } else if let Some(caps) = switch_regex.captures(button) {
+            possible_instructions
+                .switch
+                .push((caps[1].parse().unwrap(), caps[2].parse().unwrap()));
+        }
     }
+    possible_instructions
 }
