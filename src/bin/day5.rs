@@ -1,4 +1,4 @@
-use std::fs;
+use std::{collections::HashSet, fs};
 
 use regex::Regex;
 
@@ -10,9 +10,12 @@ fn main() {
 
     let depth = 3;
     let init = 0u64;
-    let result_3_presses =
-        find_all_possible_values(init, &possible_instructions, depth).expect("should not get none");
-    println!("3 presses sum = {}", result_3_presses.iter().sum::<u64>());
+    let mut results_3_presses = HashSet::new();
+    find_all_possible_values(init, &possible_instructions, depth, &mut results_3_presses);
+    println!("3 presses sum = {}", results_3_presses.iter().sum::<u64>());
+    let mut results_no_limit = HashSet::new();
+    find_all_possible_values_no_depth(init, &possible_instructions, &mut results_no_limit);
+    println!("no limit sum = {}", results_no_limit.iter().sum::<u64>())
 }
 
 #[derive(Debug)]
@@ -28,23 +31,34 @@ struct PossibleInstructions {
 fn find_all_possible_values(
     v: u64,
     instructions: &PossibleInstructions,
-    mut depth: u16,
-) -> Option<Vec<u64>> {
+    depth: u16,
+    results: &mut HashSet<u64>,
+) {
     if depth == 0 {
-        return None;
+        return;
     }
-    depth -= 1;
 
-    let mut results = apply_instructions(v, instructions);
-    let mut all_sub_results = Vec::new();
-    for &result in &results {
-        match find_all_possible_values(result, instructions, depth) {
-            Some(mut sub_results) => all_sub_results.append(&mut sub_results),
-            None => break,
+    for next in apply_instructions(v, instructions) {
+        results.insert(next);
+        find_all_possible_values(next, instructions, depth - 1, results);
+    }
+}
+
+// break condition : more than 4 digits
+fn find_all_possible_values_no_depth(
+    v: u64,
+    instructions: &PossibleInstructions,
+    results: &mut HashSet<u64>,
+) {
+    for next in apply_instructions(v, instructions) {
+        if results.contains(&next) {
+            continue;
+        }
+        if next <= 9999 {
+            results.insert(next);
+            find_all_possible_values_no_depth(next, instructions, results);
         }
     }
-    results.append(&mut all_sub_results);
-    Some(results)
 }
 
 fn apply_instructions(v: u64, instructions: &PossibleInstructions) -> Vec<u64> {
@@ -75,7 +89,7 @@ fn bksp(n: u64) -> u64 {
     if s.len() <= 1 {
         return 0;
     }
-    return *&s[..s.len() - 1].parse::<u64>().unwrap();
+    s[..s.len() - 1].parse::<u64>().unwrap()
 }
 
 fn oct(mut n: u64) -> u64 {
@@ -97,10 +111,10 @@ fn switch(n: u64, orig: char, new: char) -> u64 {
 }
 
 fn digit(n: u64, digit: char) -> u64 {
-    format!("{}{}", n.to_string(), digit).parse().unwrap()
+    format!("{}{}", n, digit).parse().unwrap()
 }
 
-fn parse_buttons(buttons: Vec<&str>) -> PossibleInstructions {
+fn parse_buttons(buttons: &[&str]) -> PossibleInstructions {
     let mut possible_instructions = PossibleInstructions {
         bksp: buttons.contains(&"[bksp]"),
         oct: buttons.contains(&"[oct]"),

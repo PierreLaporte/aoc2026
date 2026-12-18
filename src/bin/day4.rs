@@ -64,7 +64,7 @@ fn min_instructions(line: &[u8]) -> usize {
     }
 
     let mut smallest_instruction_count = line.len();
-    par_for_each_fill(&line, alphabet, |i| {
+    par_for_each_fill(line, alphabet, |i| {
         let smallest_period = smallest_period(i);
         if smallest_period < smallest_instruction_count {
             smallest_instruction_count = smallest_period;
@@ -86,7 +86,7 @@ fn is_one_instruction(line: &[u8]) -> bool {
             }
         }
     }
-    return true;
+    true
 }
 
 fn par_for_each_fill<F: FnMut(&[u8])>(template: &[u8], alphabet: &[u8], mut f: F) {
@@ -136,5 +136,5 @@ fn smallest_period(s: &[u8]) -> usize {
             return k;
         }
     }
-    return s.len();
+    s.len()
 }

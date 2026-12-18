@@ -35,7 +35,7 @@ fn main() {
     println!("sum = {}", nb_slanted_squares + nb_squares);
 }
 
-fn check_straight_squares(nb_squares: &mut u64, forest: &Vec<Vec<bool>>, i: usize, j: usize) {
+fn check_straight_squares(nb_squares: &mut u64, forest: &[Vec<bool>], i: usize, j: usize) {
     let nrows = forest.len();
     let ncols = forest[0].len();
     for j2 in j + 1..ncols {
@@ -53,7 +53,7 @@ fn check_straight_squares(nb_squares: &mut u64, forest: &Vec<Vec<bool>>, i: usiz
     }
 }
 
-fn check_slanted_squares(nb_squares: &mut u64, forest: &Vec<Vec<bool>>, i: usize, j: usize) {
+fn check_slanted_squares(nb_squares: &mut u64, forest: &[Vec<bool>], i: usize, j: usize) {
     let nrows = forest.len();
     let ncols = forest[0].len();
     for i2 in i + 1..nrows {
